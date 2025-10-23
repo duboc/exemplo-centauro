@@ -1,0 +1,146 @@
+import React, { useState, useEffect } from 'react';
+import type { FormData } from '../types';
+import { SCENES, BRAZILIAN_TEAMS } from '../constants';
+import { generateSceneImage } from '../services/geminiService';
+
+interface ResultDisplayProps {
+  originalImage: string;
+  generatedImage: string;
+  onRestart: () => void;
+  formData: FormData;
+}
+
+const SceneCard: React.FC<{
+    sceneId: string;
+    status: { url: string | null; error: string | null; };
+    teamLabel: string;
+}> = ({ sceneId, status, teamLabel }) => {
+    const scene = SCENES.find(s => s.id === sceneId);
+    if (!scene) return null;
+
+    return (
+        <div className="bg-white rounded-lg overflow-hidden border border-gray-200 shadow-sm flex flex-col">
+            <div className="aspect-square w-full flex items-center justify-center bg-gray-100">
+                {!status.url && !status.error && (
+                     <div className="flex flex-col items-center justify-center text-gray-500">
+                        <svg className="animate-spin h-8 w-8 text-centauro-red" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                        </svg>
+                        <span className="mt-3">Gerando cena...</span>
+                    </div>
+                )}
+                {status.error && (
+                    <div className="p-4 text-center text-red-600">
+                        <p><strong>Erro!</strong></p>
+                        <p className="text-sm">{status.error}</p>
+                    </div>
+                )}
+                {status.url && (
+                    <img src={status.url} alt={`Generated scene: ${scene.title}`} className="w-full h-full object-cover" />
+                )}
+            </div>
+            <div className="p-4 bg-gray-50">
+                <h4 className="font-bold text-gray-900">{scene.title.replace('${teamName}', teamLabel)}</h4>
+                <p className="text-sm text-gray-600">{scene.description}</p>
+            </div>
+        </div>
+    );
+};
+
+
+const ResultDisplay: React.FC<ResultDisplayProps> = ({ originalImage, generatedImage, formData, onRestart }) => {
+    const [sceneStatuses, setSceneStatuses] = useState<Record<string, {url: string | null; error: string | null}>>({});
+    
+    const teamLabel = BRAZILIAN_TEAMS.find(t => t.value === formData.team)?.label || 'Seu Time';
+
+    useEffect(() => {
+      const generateScenes = async () => {
+        const initialStates = formData.scenes.reduce((acc, sceneId) => {
+          acc[sceneId] = { url: null, error: null };
+          return acc;
+        }, {} as Record<string, {url: string | null; error: string | null}>);
+        setSceneStatuses(initialStates);
+  
+        const promises = formData.scenes.map(async (sceneId) => {
+          const scene = SCENES.find(s => s.id === sceneId);
+          if (!scene) return;
+  
+          try {
+            const imageUrl = await generateSceneImage(
+              generatedImage,
+              'image/jpeg',
+              formData.team,
+              scene.imagePrompt
+            );
+            setSceneStatuses(prev => ({ ...prev, [sceneId]: { url: imageUrl, error: null } }));
+          } catch (error) {
+            const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+            setSceneStatuses(prev => ({ ...prev, [sceneId]: { url: null, error: errorMessage } }));
+          }
+        });
+  
+        await Promise.all(promises);
+      };
+  
+      if (generatedImage && formData?.scenes?.length > 0) {
+        generateScenes();
+      }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [generatedImage, formData.team, formData.scenes]);
+
+
+  return (
+    <div className="w-full max-w-6xl bg-white rounded-lg shadow-lg p-8 border border-gray-200 text-center">
+      <h2 className="text-3xl font-black mb-2 uppercase tracking-wide text-centauro-red">Sua Foto de Torcedor!</h2>
+      <p className="text-gray-600 mb-8">Veja o antes e depois da mágica com Gemini.</p>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+        <div>
+          <h3 className="text-xl font-semibold mb-3">Antes</h3>
+          <div className="aspect-square rounded-lg overflow-hidden bg-gray-100 border border-gray-300">
+            <img src={originalImage} alt="Original" className="w-full h-full object-cover" />
+          </div>
+        </div>
+        <div>
+          <h3 className="text-xl font-semibold mb-3">Depois</h3>
+          <div className="aspect-square rounded-lg overflow-hidden bg-gray-100 border-2 border-centauro-red">
+            <img src={generatedImage} alt="Generated by Gemini" className="w-full h-full object-cover" />
+          </div>
+        </div>
+      </div>
+      
+      {formData.scenes.length > 0 && (
+          <>
+            <hr className="my-10 border-gray-200" />
+            <h2 className="text-3xl font-black mb-2 uppercase tracking-wide text-centauro-red">Suas Cenas de Craque</h2>
+            <p className="text-gray-600 mb-8">Reviva momentos épicos com a sua imagem.</p>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                {formData.scenes.map(sceneId => (
+                    <SceneCard key={sceneId} sceneId={sceneId} status={sceneStatuses[sceneId] || {url: null, error: null}} teamLabel={teamLabel} />
+                ))}
+            </div>
+          </>
+      )}
+
+      <hr className="my-10 border-gray-200" />
+      <h2 className="text-3xl font-black mb-2 uppercase tracking-wide text-centauro-red">Compartilhe sua Paixão</h2>
+      <p className="text-gray-600 mb-8">Escaneie o QR code para baixar suas imagens e compartilhar nas redes sociais.</p>
+      <div className="flex justify-center">
+        <div className="w-52 h-52 bg-white p-4 rounded-lg border border-gray-300 shadow-md flex items-center justify-center">
+            {/* Placeholder for QR Code */}
+            <svg width="100%" height="100%" viewBox="0 0 100 100" className="text-gray-800">
+                <path fill="currentColor" d="M0 0h30v30H0z M10 10h10v10H10z M70 0h30v30H70z M80 10h10v10H80z M0 70h30v30H0z M10 80h10v10H10z M40 0h10v10H40z M60 0h10v10H60z M0 40h10v10H0z M0 60h10v10H0z M40 40h10v10H40z M50 50h10v10H50z M60 60h10v10H60z M70 40h10v10H70z M90 40h10v10H90z M90 60h10v10H90z M40 90h10v10H40z M60 90h10v10H60z M70 70h30v30H70z M80 80h10v10H80z M40 20h30v10H40z M20 40h10v30H20z"></path>
+            </svg>
+        </div>
+      </div>
+
+
+      <button onClick={onRestart} className="mt-10 px-8 py-3 bg-centauro-red text-white hover:bg-red-700 rounded-md font-bold transition-colors uppercase">
+        Começar de Novo
+      </button>
+    </div>
+  );
+};
+
+export default ResultDisplay;

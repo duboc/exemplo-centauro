@@ -1,0 +1,7 @@
+{
+  "name": "Gemini Fan Cam",
+  "description": "A user registration app that captures a user's photo, and using Gemini, swaps their shirt for a chosen football team's jersey and places them in a stadium background.",
+  "requestFramePermissions": [
+    "camera"
+  ]
+}
